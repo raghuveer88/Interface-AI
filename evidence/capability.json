@@ -1,0 +1,1084 @@
+{
+  "schema_version": "1.0",
+  "capability_id": "ledgerdesk.statement_delivery.review",
+  "name": "Review statement delivery preference",
+  "description": "Find a member, open the savings account, stage a statement delivery preference, and stop at the non-committing review checkpoint.",
+  "target": {
+    "vendor": "LedgerDesk Demo",
+    "product": "Operations Console",
+    "surface_type": "web",
+    "entrypoint": "http://127.0.0.1:8765/"
+  },
+  "compatibility": {
+    "vendor_product": "ledgerdesk-operations",
+    "tested_versions": [
+      "demo-1.x"
+    ],
+    "tenant_scope": "vendor_base",
+    "observation_fingerprint": "sha256:e5aec26a2f965d334c2473c089bba30631e0ca900e6d70f8354e96b8d9d5e705"
+  },
+  "inputs": [
+    {
+      "name": "member_id",
+      "value_type": "string",
+      "description": "Synthetic training member identifier.",
+      "required": true,
+      "enum_values": [],
+      "pattern": "^DEMO-[A-Z0-9-]{3,20}$",
+      "sensitivity": "restricted"
+    },
+    {
+      "name": "delivery_method",
+      "value_type": "enum",
+      "description": "Statement delivery option to stage for review.",
+      "required": true,
+      "enum_values": [
+        "Paper",
+        "Paperless"
+      ],
+      "sensitivity": "internal"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "member_reference",
+      "value_type": "string",
+      "description": "Masked member reference shown at review.",
+      "target": {
+        "semantic_name": "member reference",
+        "candidates": [
+          {
+            "strategy": "css",
+            "value": "#review-member",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "frame_path": [
+          {
+            "strategy": "css",
+            "value": "iframe[name=\"workspace\"]",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "expected_count": 1
+      },
+      "sensitivity": "restricted"
+    },
+    {
+      "name": "account_type",
+      "value_type": "string",
+      "description": "Account type under review.",
+      "target": {
+        "semantic_name": "account type",
+        "candidates": [
+          {
+            "strategy": "css",
+            "value": "#review-account",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "frame_path": [
+          {
+            "strategy": "css",
+            "value": "iframe[name=\"workspace\"]",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "expected_count": 1
+      },
+      "sensitivity": "internal"
+    },
+    {
+      "name": "delivery_method",
+      "value_type": "string",
+      "description": "Requested delivery method at review.",
+      "target": {
+        "semantic_name": "delivery method",
+        "candidates": [
+          {
+            "strategy": "css",
+            "value": "#review-delivery",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "frame_path": [
+          {
+            "strategy": "css",
+            "value": "iframe[name=\"workspace\"]",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "expected_count": 1
+      },
+      "sensitivity": "internal"
+    },
+    {
+      "name": "review_status",
+      "value_type": "string",
+      "description": "Review checkpoint status.",
+      "target": {
+        "semantic_name": "review status",
+        "candidates": [
+          {
+            "strategy": "css",
+            "value": "#review-status",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "frame_path": [
+          {
+            "strategy": "css",
+            "value": "iframe[name=\"workspace\"]",
+            "exact": true,
+            "stability": "high",
+            "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+          }
+        ],
+        "expected_count": 1
+      },
+      "sensitivity": "internal"
+    }
+  ],
+  "policy": {
+    "allowed_origins": [
+      "http://127.0.0.1:8765"
+    ],
+    "allowed_route_prefixes": [
+      "/"
+    ],
+    "allowed_actions": [
+      "click",
+      "type",
+      "select"
+    ],
+    "maximum_risk": "reversible",
+    "human_confirmation_for": [
+      "irreversible"
+    ],
+    "max_steps": 12
+  },
+  "steps": [
+    {
+      "id": "step_01",
+      "description": "Enter data in Member ID",
+      "action": {
+        "type": "type",
+        "target": {
+          "semantic_name": "Member ID",
+          "candidates": [
+            {
+              "strategy": "role",
+              "value": "Member ID",
+              "role": "textbox",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+            },
+            {
+              "strategy": "label",
+              "value": "Member ID",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "An associated field label reflects operator-visible meaning rather than layout."
+            },
+            {
+              "strategy": "attribute",
+              "value": "member_id",
+              "attribute": "name",
+              "exact": true,
+              "stability": "medium",
+              "robustness_reason": "An application-owned attribute is useful when semantic markup is incomplete."
+            },
+            {
+              "strategy": "css",
+              "value": "#member-field",
+              "exact": true,
+              "stability": "medium",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        },
+        "value": "{{member_id}}"
+      },
+      "preconditions": [
+        {
+          "kind": "target_visible",
+          "expected": "visible",
+          "target": {
+            "semantic_name": "Member ID",
+            "candidates": [
+              {
+                "strategy": "role",
+                "value": "Member ID",
+                "role": "textbox",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+              },
+              {
+                "strategy": "label",
+                "value": "Member ID",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "An associated field label reflects operator-visible meaning rather than layout."
+              },
+              {
+                "strategy": "attribute",
+                "value": "member_id",
+                "attribute": "name",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "An application-owned attribute is useful when semantic markup is incomplete."
+              },
+              {
+                "strategy": "css",
+                "value": "#member-field",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "postconditions": [
+        {
+          "kind": "target_value_equals",
+          "expected": "{{member_id}}",
+          "target": {
+            "semantic_name": "Member ID",
+            "candidates": [
+              {
+                "strategy": "role",
+                "value": "Member ID",
+                "role": "textbox",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+              },
+              {
+                "strategy": "label",
+                "value": "Member ID",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "An associated field label reflects operator-visible meaning rather than layout."
+              },
+              {
+                "strategy": "attribute",
+                "value": "member_id",
+                "attribute": "name",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "An application-owned attribute is useful when semantic markup is incomplete."
+              },
+              {
+                "strategy": "css",
+                "value": "#member-field",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "retry": {
+        "max_attempts": 1,
+        "backoff_ms": 250,
+        "recoverable_codes": []
+      },
+      "risk": "reversible"
+    },
+    {
+      "id": "step_02",
+      "description": "Activate Search member",
+      "action": {
+        "type": "click",
+        "target": {
+          "semantic_name": "Search member",
+          "candidates": [
+            {
+              "strategy": "role",
+              "value": "Search member",
+              "role": "button",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+            },
+            {
+              "strategy": "text",
+              "value": "Search member",
+              "exact": true,
+              "stability": "medium",
+              "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        }
+      },
+      "preconditions": [
+        {
+          "kind": "target_visible",
+          "expected": "visible",
+          "target": {
+            "semantic_name": "Search member",
+            "candidates": [
+              {
+                "strategy": "role",
+                "value": "Search member",
+                "role": "button",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+              },
+              {
+                "strategy": "text",
+                "value": "Search member",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "postconditions": [
+        {
+          "kind": "text_visible",
+          "expected": "Member profile",
+          "target": {
+            "semantic_name": "Member profile state",
+            "candidates": [
+              {
+                "strategy": "text",
+                "value": "Member profile",
+                "exact": false,
+                "stability": "high",
+                "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "retry": {
+        "max_attempts": 2,
+        "backoff_ms": 250,
+        "recoverable_codes": [
+          "TRANSIENT_LOAD_TIMEOUT"
+        ]
+      },
+      "risk": "reversible"
+    },
+    {
+      "id": "step_03",
+      "description": "Activate Open savings account",
+      "action": {
+        "type": "click",
+        "target": {
+          "semantic_name": "Open savings account",
+          "candidates": [
+            {
+              "strategy": "role",
+              "value": "Open savings account",
+              "role": "link",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+            },
+            {
+              "strategy": "text",
+              "value": "Open savings account",
+              "exact": true,
+              "stability": "medium",
+              "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        }
+      },
+      "preconditions": [
+        {
+          "kind": "target_visible",
+          "expected": "visible",
+          "target": {
+            "semantic_name": "Open savings account",
+            "candidates": [
+              {
+                "strategy": "role",
+                "value": "Open savings account",
+                "role": "link",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+              },
+              {
+                "strategy": "text",
+                "value": "Open savings account",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "postconditions": [
+        {
+          "kind": "text_visible",
+          "expected": "Savings account",
+          "target": {
+            "semantic_name": "Savings account state",
+            "candidates": [
+              {
+                "strategy": "text",
+                "value": "Savings account",
+                "exact": false,
+                "stability": "high",
+                "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "retry": {
+        "max_attempts": 2,
+        "backoff_ms": 250,
+        "recoverable_codes": [
+          "TRANSIENT_LOAD_TIMEOUT"
+        ]
+      },
+      "risk": "reversible"
+    },
+    {
+      "id": "step_04",
+      "description": "Choose a value in Statement delivery",
+      "action": {
+        "type": "select",
+        "target": {
+          "semantic_name": "Statement delivery",
+          "candidates": [
+            {
+              "strategy": "role",
+              "value": "Statement delivery",
+              "role": "combobox",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+            },
+            {
+              "strategy": "label",
+              "value": "Statement delivery",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "An associated field label reflects operator-visible meaning rather than layout."
+            },
+            {
+              "strategy": "attribute",
+              "value": "delivery_method",
+              "attribute": "name",
+              "exact": true,
+              "stability": "medium",
+              "robustness_reason": "An application-owned attribute is useful when semantic markup is incomplete."
+            },
+            {
+              "strategy": "css",
+              "value": "#delivery-field",
+              "exact": true,
+              "stability": "medium",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        },
+        "value": "{{delivery_method}}"
+      },
+      "preconditions": [
+        {
+          "kind": "target_visible",
+          "expected": "visible",
+          "target": {
+            "semantic_name": "Statement delivery",
+            "candidates": [
+              {
+                "strategy": "role",
+                "value": "Statement delivery",
+                "role": "combobox",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+              },
+              {
+                "strategy": "label",
+                "value": "Statement delivery",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "An associated field label reflects operator-visible meaning rather than layout."
+              },
+              {
+                "strategy": "attribute",
+                "value": "delivery_method",
+                "attribute": "name",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "An application-owned attribute is useful when semantic markup is incomplete."
+              },
+              {
+                "strategy": "css",
+                "value": "#delivery-field",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "postconditions": [
+        {
+          "kind": "target_value_equals",
+          "expected": "{{delivery_method}}",
+          "target": {
+            "semantic_name": "Statement delivery",
+            "candidates": [
+              {
+                "strategy": "role",
+                "value": "Statement delivery",
+                "role": "combobox",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+              },
+              {
+                "strategy": "label",
+                "value": "Statement delivery",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "An associated field label reflects operator-visible meaning rather than layout."
+              },
+              {
+                "strategy": "attribute",
+                "value": "delivery_method",
+                "attribute": "name",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "An application-owned attribute is useful when semantic markup is incomplete."
+              },
+              {
+                "strategy": "css",
+                "value": "#delivery-field",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "retry": {
+        "max_attempts": 1,
+        "backoff_ms": 250,
+        "recoverable_codes": []
+      },
+      "risk": "reversible"
+    },
+    {
+      "id": "step_05",
+      "description": "Activate Continue to review",
+      "action": {
+        "type": "click",
+        "target": {
+          "semantic_name": "Continue to review",
+          "candidates": [
+            {
+              "strategy": "role",
+              "value": "Continue to review",
+              "role": "button",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+            },
+            {
+              "strategy": "text",
+              "value": "Continue to review",
+              "exact": true,
+              "stability": "medium",
+              "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        }
+      },
+      "preconditions": [
+        {
+          "kind": "target_visible",
+          "expected": "visible",
+          "target": {
+            "semantic_name": "Continue to review",
+            "candidates": [
+              {
+                "strategy": "role",
+                "value": "Continue to review",
+                "role": "button",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+              },
+              {
+                "strategy": "text",
+                "value": "Continue to review",
+                "exact": true,
+                "stability": "medium",
+                "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "postconditions": [
+        {
+          "kind": "text_visible",
+          "expected": "Review statement preference",
+          "target": {
+            "semantic_name": "Review statement preference state",
+            "candidates": [
+              {
+                "strategy": "text",
+                "value": "Review statement preference",
+                "exact": false,
+                "stability": "high",
+                "robustness_reason": "Visible control text is reviewable but may require a more specific fallback."
+              }
+            ],
+            "frame_path": [
+              {
+                "strategy": "css",
+                "value": "iframe[name=\"workspace\"]",
+                "exact": true,
+                "stability": "high",
+                "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+              }
+            ],
+            "expected_count": 1
+          },
+          "timeout_ms": 5000
+        }
+      ],
+      "retry": {
+        "max_attempts": 2,
+        "backoff_ms": 250,
+        "recoverable_codes": [
+          "TRANSIENT_LOAD_TIMEOUT"
+        ]
+      },
+      "risk": "reversible"
+    }
+  ],
+  "success_condition": {
+    "kind": "text_visible",
+    "expected": "Review statement preference",
+    "target": {
+      "semantic_name": "review checkpoint heading",
+      "candidates": [
+        {
+          "strategy": "role",
+          "value": "Review statement preference",
+          "role": "heading",
+          "exact": true,
+          "stability": "high",
+          "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+        }
+      ],
+      "frame_path": [
+        {
+          "strategy": "css",
+          "value": "iframe[name=\"workspace\"]",
+          "exact": true,
+          "stability": "high",
+          "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+        }
+      ],
+      "expected_count": 1
+    },
+    "timeout_ms": 5000
+  },
+  "known_outcomes": [
+    {
+      "code": "MEMBER_NOT_FOUND",
+      "category": "business_outcome",
+      "condition": {
+        "kind": "text_visible",
+        "expected": "No member found",
+        "target": {
+          "semantic_name": "workspace state",
+          "candidates": [
+            {
+              "strategy": "css",
+              "value": "body",
+              "exact": true,
+              "stability": "low",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        },
+        "timeout_ms": 100
+      },
+      "message": "No member matched the supplied identifier.",
+      "requires_human": false
+    },
+    {
+      "code": "VALIDATION_ERROR",
+      "category": "business_outcome",
+      "condition": {
+        "kind": "text_visible",
+        "expected": "Validation error",
+        "target": {
+          "semantic_name": "workspace state",
+          "candidates": [
+            {
+              "strategy": "css",
+              "value": "body",
+              "exact": true,
+              "stability": "low",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        },
+        "timeout_ms": 100
+      },
+      "message": "The target application rejected the supplied values.",
+      "requires_human": false
+    },
+    {
+      "code": "PERMISSION_DENIED",
+      "category": "business_outcome",
+      "condition": {
+        "kind": "text_visible",
+        "expected": "Permission denied",
+        "target": {
+          "semantic_name": "workspace state",
+          "candidates": [
+            {
+              "strategy": "css",
+              "value": "body",
+              "exact": true,
+              "stability": "low",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        },
+        "timeout_ms": 100
+      },
+      "message": "The current operator role cannot access the requested record.",
+      "requires_human": false
+    },
+    {
+      "code": "SESSION_EXPIRED",
+      "category": "hard_failure",
+      "condition": {
+        "kind": "text_visible",
+        "expected": "Session expired",
+        "target": {
+          "semantic_name": "workspace state",
+          "candidates": [
+            {
+              "strategy": "css",
+              "value": "body",
+              "exact": true,
+              "stability": "low",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        },
+        "timeout_ms": 100
+      },
+      "message": "The target application session expired and must be re-established.",
+      "requires_human": false
+    },
+    {
+      "code": "SYSTEM_NOTICE",
+      "category": "recoverable_condition",
+      "condition": {
+        "kind": "text_visible",
+        "expected": "Nightly processing completed",
+        "target": {
+          "semantic_name": "system notice",
+          "candidates": [
+            {
+              "strategy": "role",
+              "value": "Nightly processing completed",
+              "role": "dialog",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+            }
+          ],
+          "frame_path": [],
+          "expected_count": 1
+        },
+        "timeout_ms": 100
+      },
+      "message": "A known informational notice interrupted the workflow.",
+      "recovery_action": {
+        "type": "click",
+        "target": {
+          "semantic_name": "Dismiss system notice",
+          "candidates": [
+            {
+              "strategy": "role",
+              "value": "Dismiss notice",
+              "role": "button",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "Accessible role and name are preferred because they survive many markup changes."
+            }
+          ],
+          "frame_path": [],
+          "expected_count": 1
+        }
+      },
+      "requires_human": false
+    },
+    {
+      "code": "SUPERVISOR_CONFIRMATION_REQUIRED",
+      "category": "recoverable_condition",
+      "condition": {
+        "kind": "text_visible",
+        "expected": "Supervisor confirmation required",
+        "target": {
+          "semantic_name": "workspace state",
+          "candidates": [
+            {
+              "strategy": "css",
+              "value": "body",
+              "exact": true,
+              "stability": "low",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "frame_path": [
+            {
+              "strategy": "css",
+              "value": "iframe[name=\"workspace\"]",
+              "exact": true,
+              "stability": "high",
+              "robustness_reason": "A structural selector is retained as a bounded fallback after semantic strategies."
+            }
+          ],
+          "expected_count": 1
+        },
+        "timeout_ms": 100
+      },
+      "message": "A supervisor must approve this training record in the live session.",
+      "requires_human": true
+    }
+  ],
+  "metadata": {
+    "artifact_version": 1,
+    "created_at": "2026-08-14T21:42:19.917210Z",
+    "discovery_run_id": "disc_4bdd53892012",
+    "discovery_provider": "openai",
+    "discovery_model": "gpt-4o-mini",
+    "discovery_model_calls": 9,
+    "goal_sha256": "02eaddb887df0cbb8041135d2709c9de828a5c860ec18a4d1ae18ef13297f5bd",
+    "approved": false
+  }
+}
