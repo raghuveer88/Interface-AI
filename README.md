@@ -32,11 +32,12 @@ flowchart LR
     Discover --> Surface
     Replay --> Surface --> Session
     Session --> Evidence
+    Discover -->|intervention request| Human
     Replay -->|intervention request| Human
     Human -->|control lease / resume| Session
 ```
 
-Discovery observes visible text and interactive controls across the page and its frames. The model may select only an observed control reference and an allowlisted action. The compiler replaces concrete inputs with parameters, normalizes targets into ranked locator candidates, attaches checks, strips raw transcript data, and validates the result. Replay accepts only the saved artifact and invocation inputs; `ReplayEngine` has no model dependency and always reports `model_calls: 0`.
+Discovery observes visible text and interactive controls across the page and its frames. The observation layer builds ranked semantic locator candidates, and the model may select only an observed control reference and an allowlisted action. The compiler preserves those targets, replaces concrete inputs with parameters, attaches checks, strips raw transcript data, and validates the result. Replay accepts only the saved artifact and invocation inputs; `ReplayEngine` has no model dependency and always reports `model_calls: 0`.
 
 The OpenAI integration follows the official [Structured Outputs pattern for the Responses API](https://developers.openai.com/api/docs/guides/structured-outputs) and sits behind a small `DiscoveryModel` protocol. Tests use a fake discovery model against the same live browser surface, so they incur no API cost.
 
@@ -46,7 +47,7 @@ The OpenAI integration follows the official [Structured Outputs pattern for the 
 - A successful model trace is not replayed directly. The compiler parameterizes it and emits a strict Pydantic contract with inputs, outputs, policy, conditions, known outcomes, compatibility, and provenance.
 - Replay checks all live frame origins, resolves exactly one visible control, executes fixed actions, and verifies preconditions, postconditions, and the final checkpoint. It never asks a model to recover.
 - `MEMBER_NOT_FOUND` and other target-application outcomes are separate from platform failures. Known notices have bounded recorded recovery; unresolved states carry step, expected/observed state, screenshot, and redacted DOM evidence.
-- Human handoff is a control-lease transfer over the existing surface session. The intervention, human action, and automation resume events share one session ID.
+- Discovery and replay handoff use the same control-lease transfer over the existing surface session. The intervention, human action, and automation resume events share one session ID.
 - The demo ends at review. The policy caps risk at reversible actions, and credentials exist only in the discovery process environment.
 
 See [REPORT.md](REPORT.md) for the trade-offs, schema rationale, multi-tenant extension, and cut line.
@@ -98,6 +99,8 @@ uv run capability-runtime discover --provider openai --goal "Find member DEMO-10
 
 For a cost-free development run, substitute `--provider fake`. Fake evidence is labeled `llm_backed: false` and is not presented as the required genuine run.
 
+Discovery has a 120-second overall wall-clock bound by default; configure it with `--discovery-timeout-seconds`. If the model escalates or the loop detects repeated invalid decisions, premature completion, repeated actions, or no progress, the same live session can be handed to a person with `--operator interactive --headed`. The intervention carries the goal (redacted at the evidence boundary) and its hash, current discovery sequence and state fingerprint, frame locations, recent value-free actions, reason, URL, and screenshot.
+
 ## Deterministic replay
 
 Replay the discovered capability with different inputs. This command makes zero LLM calls and does not require `OPENAI_API_KEY` or `OPENAI_MODEL`.
@@ -144,6 +147,8 @@ For a person to operate the same visible browser session, add `--interactive`. A
 ![Human-control intervention in the same session](docs/images/human-handoff.png)
 
 The committed handoff evidence uses the repeatable demo operator and says so; the lease, same-session transfer, context, actor attribution, and resume path are real.
+
+The same coordinator is also wired into discovery. `evidence/discovery-handoff.jsonl` is a cost-free real-browser run in which the fake discovery model reaches the supervisor challenge, requests help, cedes the existing session to the scripted operator, re-observes after resume, and completes discovery. The fake provider is identified plainly; it proves the discovery control-transfer mechanism, not genuine LLM use.
 
 ## Injected hard failure
 
@@ -199,7 +204,7 @@ uv run ruff check src tests scripts
 uv run mypy src scripts
 ```
 
-The integration tests launch the actual local HTTP app and Chromium. They cover live fake-model discovery, parameterization, replay with new inputs, zero model calls, not-found, automatic notice recovery, a missing-control hard failure with screenshot/DOM evidence, and same-session handoff. No test instantiates the OpenAI provider.
+The integration tests launch the actual local HTTP app and Chromium. They cover live fake-model discovery, an overall discovery timeout, discovery and replay same-session handoff, parameterization, complete placeholder validation, replay with new inputs, zero model calls, classified retry/backoff behavior, not-found, automatic notice recovery, and a missing-control hard failure with screenshot/DOM evidence. No test makes an OpenAI API call.
 
 ## Evidence
 

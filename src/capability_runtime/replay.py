@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -45,12 +46,14 @@ class ReplayEngine:
         recorder: EvidenceRecorder,
         evidence_dir: Path,
         handoff: HandoffCoordinator | None = None,
+        sleeper: Callable[[float], None] = time.sleep,
     ) -> None:
         self.artifact = artifact
         self.surface = surface
         self.recorder = recorder
         self.evidence_dir = evidence_dir
         self.handoff = handoff
+        self.sleeper = sleeper
 
     def run(self, supplied_inputs: dict[str, Any]) -> RunResult:
         run_id = f"replay_{uuid4().hex[:12]}"
@@ -92,6 +95,7 @@ class ReplayEngine:
                 run_id=run_id,
                 step_id="startup",
                 policy=policy,
+                inputs=inputs,
             )
             if initial:
                 if initial.state == "recovered":
@@ -160,7 +164,12 @@ class ReplayEngine:
                     },
                 )
 
-                state = self._handle_known_outcomes(run_id=run_id, step_id=step.id, policy=policy)
+                state = self._handle_known_outcomes(
+                    run_id=run_id,
+                    step_id=step.id,
+                    policy=policy,
+                    inputs=inputs,
+                )
                 if state:
                     if state.state == "recovered":
                         recoveries += 1
@@ -197,7 +206,9 @@ class ReplayEngine:
                         met, observed = self.surface.check(condition)
                         if met:
                             break
-                        if check_attempt < step.retry.max_attempts:
+                        retry_code = "TRANSIENT_LOAD_TIMEOUT"
+                        can_retry = retry_code in step.retry.recoverable_codes
+                        if check_attempt < step.retry.max_attempts and can_retry:
                             retries += 1
                             self.recorder.record(
                                 "postcondition_recheck",
@@ -207,8 +218,14 @@ class ReplayEngine:
                                     "step_id": step.id,
                                     "attempt": check_attempt + 1,
                                     "expected": condition.expected,
+                                    "recoverable_code": retry_code,
+                                    "backoff_ms": step.retry.backoff_ms,
                                 },
                             )
+                            if step.retry.backoff_ms:
+                                self.sleeper(step.retry.backoff_ms / 1_000)
+                        else:
+                            break
                     if not met:
                         return self._failure(
                             run_id,
@@ -305,9 +322,11 @@ class ReplayEngine:
         run_id: str,
         step_id: str,
         policy: PolicyEngine,
+        inputs: dict[str, Any],
     ) -> HandledOutcome | None:
         for outcome in self.artifact.known_outcomes:
-            met, _ = self.surface.check(outcome.condition)
+            condition = _render_condition(outcome.condition, inputs)
+            met, _ = self.surface.check(condition)
             if not met:
                 continue
             self.recorder.record(
@@ -321,8 +340,9 @@ class ReplayEngine:
                 },
             )
             if outcome.category == ErrorCategory.RECOVERABLE and outcome.recovery_action:
-                policy.check_action(outcome.recovery_action, risk=RiskClass.REVERSIBLE)
-                self.surface.act(outcome.recovery_action)
+                recovery_action = _render_action(outcome.recovery_action, inputs)
+                policy.check_action(recovery_action, risk=RiskClass.REVERSIBLE)
+                self.surface.act(recovery_action)
                 self._check_locations(policy)
                 self.recorder.record(
                     "condition_recovered",

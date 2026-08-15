@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from capability_runtime.contracts import (
     Action,
     ActionType,
+    CapabilityArtifact,
     CapabilityPolicy,
     InputParameter,
     RiskClass,
@@ -45,6 +47,42 @@ def test_template_rendering_is_explicit() -> None:
     assert render_template("member={{member_id}}", {"member_id": "DEMO-2002"}) == (
         "member=DEMO-2002"
     )
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "action",
+        "precondition",
+        "postcondition",
+        "success_condition",
+        "known_outcome_condition",
+        "recovery_action",
+    ],
+)
+def test_artifact_rejects_unknown_placeholders_in_every_rendered_field(
+    live_project, location
+) -> None:
+    payload = live_project.artifact.model_dump(mode="python")
+    unknown = "{{does_not_exist}}"
+    if location == "action":
+        payload["steps"][0]["action"]["value"] = unknown
+    elif location == "precondition":
+        payload["steps"][0]["preconditions"][0]["expected"] = unknown
+    elif location == "postcondition":
+        payload["steps"][0]["postconditions"][0]["expected"] = unknown
+    elif location == "success_condition":
+        payload["success_condition"]["expected"] = unknown
+    elif location == "known_outcome_condition":
+        payload["known_outcomes"][0]["condition"]["expected"] = unknown
+    else:
+        recovery = next(
+            outcome for outcome in payload["known_outcomes"] if outcome["recovery_action"]
+        )
+        recovery["recovery_action"]["value"] = unknown
+
+    with pytest.raises(ValidationError, match="unknown input placeholders"):
+        CapabilityArtifact.model_validate(payload)
 
 
 def test_policy_blocks_unlisted_origin_and_irreversible_action() -> None:

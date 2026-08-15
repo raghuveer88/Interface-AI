@@ -3,7 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from collections import Counter
+from collections.abc import Callable
 from enum import StrEnum
 from typing import Any, Protocol
 from uuid import uuid4
@@ -16,10 +18,12 @@ from capability_runtime.contracts import (
     CapabilityPolicy,
     Condition,
     ConditionKind,
+    Ownership,
     RiskClass,
     StrictModel,
 )
 from capability_runtime.evidence import EvidenceRecorder
+from capability_runtime.handoff import HandoffCoordinator
 from capability_runtime.policy import PolicyEngine, PolicyViolation
 from capability_runtime.surface import Observation, SurfaceAdapter, SurfaceError
 
@@ -169,6 +173,11 @@ class FakeDiscoveryModel:
                 rationale="The review checkpoint is visible; the requested change has not been committed.",
                 expected_text="Review statement preference",
             )
+        if "Supervisor confirmation required" in text:
+            return DiscoveryDecision(
+                kind=DecisionKind.ESCALATE,
+                rationale="A supervisor must approve this training record in the live session.",
+            )
         if "Savings account" in text:
             delivery = _find_control(observation, role="combobox", name="Statement delivery")
             if delivery.value != self.delivery_method:
@@ -257,7 +266,12 @@ class DiscoveryAgent:
         recorder: EvidenceRecorder,
         success_condition: Condition,
         max_steps: int = 12,
+        discovery_timeout_seconds: float = 120.0,
+        handoff: HandoffCoordinator | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        if discovery_timeout_seconds <= 0:
+            raise ValueError("discovery_timeout_seconds must be greater than zero")
         self.model = model
         self.surface = surface
         self.policy = policy
@@ -265,10 +279,18 @@ class DiscoveryAgent:
         self.recorder = recorder
         self.success_condition = success_condition
         self.max_steps = min(max_steps, policy.max_steps)
+        self.discovery_timeout_seconds = discovery_timeout_seconds
+        self.handoff = handoff
+        self.clock = clock
+        self.run_id: str | None = None
 
     def run(self, *, goal: str, inputs: dict[str, Any]) -> DiscoveryRun:
         run_id = f"disc_{uuid4().hex[:12]}"
+        self.run_id = run_id
+        started = self.clock()
+        deadline = started + self.discovery_timeout_seconds
         initial = self.surface.observe()
+        self._check_deadline(run_id=run_id, started=started, deadline=deadline)
         current = initial
         actions: list[RecordedDiscoveryAction] = []
         action_counts: Counter[str] = Counter()
@@ -290,7 +312,10 @@ class DiscoveryAgent:
         )
 
         for sequence in range(1, self.max_steps + 1):
+            self._check_deadline(run_id=run_id, started=started, deadline=deadline)
             self._check_locations()
+            if self.handoff:
+                self.handoff.lease.assert_owner(Ownership.AUTOMATION)
             try:
                 decision = self.model.decide(
                     goal=goal,
@@ -332,6 +357,7 @@ class DiscoveryAgent:
                     "expected_text": decision.expected_text,
                 },
             )
+            self._check_deadline(run_id=run_id, started=started, deadline=deadline)
             semantic_issue = decision.semantic_issue()
             if semantic_issue:
                 rejected_decisions += 1
@@ -351,10 +377,19 @@ class DiscoveryAgent:
                     }
                 )
                 if rejected_decisions >= 3:
-                    raise DiscoveryStopped(
-                        "INVALID_MODEL_DECISION",
-                        "the model returned three rejected decisions",
+                    current = self._request_handoff(
+                        run_id=run_id,
+                        sequence=sequence,
+                        goal=goal,
+                        actions=actions,
+                        current=current,
+                        reason_code="INVALID_MODEL_DECISION",
+                        reason="The model returned three rejected decisions.",
+                        started=started,
+                        deadline=deadline,
                     )
+                    rejected_decisions = 0
+                    decision_feedback.clear()
                 continue
             if decision.kind == DecisionKind.COMPLETE:
                 met, _observed = self.surface.check(self.success_condition)
@@ -378,10 +413,21 @@ class DiscoveryAgent:
                         }
                     )
                     if rejected_completions >= 2:
-                        raise DiscoveryStopped(
-                            "UNVERIFIED_COMPLETION",
-                            "model declared completion twice before the required checkpoint",
+                        current = self._request_handoff(
+                            run_id=run_id,
+                            sequence=sequence,
+                            goal=goal,
+                            actions=actions,
+                            current=current,
+                            reason_code="UNVERIFIED_COMPLETION",
+                            reason=(
+                                "The model declared completion twice before the required checkpoint."
+                            ),
+                            started=started,
+                            deadline=deadline,
                         )
+                        rejected_completions = 0
+                        decision_feedback.clear()
                     continue
                 self.recorder.record(
                     "discovery_completed",
@@ -405,7 +451,21 @@ class DiscoveryAgent:
                     final_observation=current,
                 )
             if decision.kind == DecisionKind.ESCALATE:
-                raise DiscoveryStopped("MODEL_ESCALATED", decision.rationale)
+                current = self._request_handoff(
+                    run_id=run_id,
+                    sequence=sequence,
+                    goal=goal,
+                    actions=actions,
+                    current=current,
+                    reason_code="MODEL_ESCALATED",
+                    reason=decision.rationale,
+                    started=started,
+                    deadline=deadline,
+                )
+                action_counts.clear()
+                progress_counts.clear()
+                decision_feedback.clear()
+                continue
 
             assert decision.action_type is not None and decision.target_ref is not None
             target = self.surface.target_from_ref(decision.target_ref)
@@ -441,17 +501,38 @@ class DiscoveryAgent:
                     }
                 )
                 if rejected_decisions >= 3:
-                    raise DiscoveryStopped(
-                        "INVALID_MODEL_DECISION",
-                        "the model returned three rejected decisions",
-                    ) from exc
+                    current = self._request_handoff(
+                        run_id=run_id,
+                        sequence=sequence,
+                        goal=goal,
+                        actions=actions,
+                        current=current,
+                        reason_code="INVALID_MODEL_DECISION",
+                        reason="The model returned three rejected decisions.",
+                        started=started,
+                        deadline=deadline,
+                    )
+                    rejected_decisions = 0
+                    decision_feedback.clear()
                 continue
             action_key = json.dumps(action.model_dump(mode="json"), sort_keys=True)
             action_counts[action_key] += 1
             if action_counts[action_key] > 2:
-                raise DiscoveryStopped(
-                    "REPEATED_ACTION", "the same action was selected three times"
+                current = self._request_handoff(
+                    run_id=run_id,
+                    sequence=sequence,
+                    goal=goal,
+                    actions=actions,
+                    current=current,
+                    reason_code="REPEATED_ACTION",
+                    reason="The same action was selected three times.",
+                    started=started,
+                    deadline=deadline,
                 )
+                action_counts.clear()
+                progress_counts.clear()
+                decision_feedback.clear()
+                continue
 
             before = current
             try:
@@ -482,8 +563,6 @@ class DiscoveryAgent:
             current = self.surface.observe()
             progress_key = _progress_key(current)
             progress_counts[progress_key] += 1
-            if progress_counts[progress_key] > 2:
-                raise DiscoveryStopped("NO_PROGRESS", "the observed UI stopped changing")
             actions.append(
                 RecordedDiscoveryAction(
                     sequence=len(actions) + 1,
@@ -509,6 +588,22 @@ class DiscoveryAgent:
                     "observation_fingerprint": current.fingerprint,
                 },
             )
+            self._check_deadline(run_id=run_id, started=started, deadline=deadline)
+            if progress_counts[progress_key] > 2:
+                current = self._request_handoff(
+                    run_id=run_id,
+                    sequence=sequence,
+                    goal=goal,
+                    actions=actions,
+                    current=current,
+                    reason_code="NO_PROGRESS",
+                    reason="The observed UI stopped changing.",
+                    started=started,
+                    deadline=deadline,
+                )
+                action_counts.clear()
+                progress_counts.clear()
+                decision_feedback.clear()
 
         raise DiscoveryStopped("MAX_STEPS", f"discovery exceeded {self.max_steps} steps")
 
@@ -518,6 +613,85 @@ class DiscoveryAgent:
                 self.policy_engine.check_location(location)
         except PolicyViolation as exc:
             raise DiscoveryStopped(exc.code, str(exc)) from exc
+
+    def _check_deadline(self, *, run_id: str, started: float, deadline: float) -> None:
+        now = self.clock()
+        if now < deadline:
+            return
+        self.recorder.record(
+            "discovery_timeout",
+            run_id=run_id,
+            actor="automation",
+            details={
+                "code": "DISCOVERY_TIMEOUT",
+                "timeout_seconds": self.discovery_timeout_seconds,
+                "elapsed_seconds": max(0.0, now - started),
+                "model_calls": self.model.call_count,
+            },
+        )
+        raise DiscoveryStopped(
+            "DISCOVERY_TIMEOUT",
+            f"discovery exceeded {self.discovery_timeout_seconds:g} seconds",
+        )
+
+    def _request_handoff(
+        self,
+        *,
+        run_id: str,
+        sequence: int,
+        goal: str,
+        actions: list[RecordedDiscoveryAction],
+        current: Observation,
+        reason_code: str,
+        reason: str,
+        started: float,
+        deadline: float,
+    ) -> Observation:
+        if self.handoff is None:
+            raise DiscoveryStopped(reason_code, reason)
+        self._check_deadline(run_id=run_id, started=started, deadline=deadline)
+        recent_actions = [
+            {
+                "type": item.action.type,
+                "target": item.action.target.semantic_name if item.action.target else None,
+            }
+            for item in actions[-4:]
+        ]
+        resumed, request = self.handoff.request(
+            run_id=run_id,
+            capability_id=f"discovery.{hashlib.sha256(goal.encode()).hexdigest()[:12]}",
+            step_id=f"discovery_{sequence:02d}",
+            reason_code=reason_code,
+            reason=reason,
+            surface=self.surface,
+            context={
+                "goal": goal,
+                "goal_sha256": hashlib.sha256(goal.encode()).hexdigest(),
+                "discovery_sequence": sequence,
+                "observation_fingerprint": current.fingerprint,
+                "frame_locations": current.frame_locations,
+                "recent_actions": recent_actions,
+            },
+        )
+        if not resumed:
+            raise DiscoveryStopped(
+                "HUMAN_INTERVENTION_REQUIRED",
+                f"human intervention is pending for {request.reason_code}",
+            )
+        self._check_deadline(run_id=run_id, started=started, deadline=deadline)
+        self._check_locations()
+        observation = self.surface.observe()
+        self.recorder.record(
+            "discovery_handoff_resumed",
+            run_id=run_id,
+            actor="automation",
+            details={
+                "intervention_id": request.intervention_id,
+                "session_id": self.surface.session_id,
+                "observation_fingerprint": observation.fingerprint,
+            },
+        )
+        return observation
 
 
 def _find_control(observation: Observation, *, role: str, name: str) -> Any:

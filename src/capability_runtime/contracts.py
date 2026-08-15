@@ -303,12 +303,10 @@ class CapabilityArtifact(StrictModel):
         if len(self.steps) > self.policy.max_steps:
             raise ValueError("artifact steps exceed policy max_steps")
         known = set(input_names)
-        for step in self.steps:
-            for value in (step.action.value, step.action.key):
-                if value:
-                    unknown = set(find_placeholders(value)) - known
-                    if unknown:
-                        raise ValueError(f"unknown input placeholders: {sorted(unknown)}")
+        for value in _templatable_values(self):
+            unknown = set(find_placeholders(value)) - known
+            if unknown:
+                raise ValueError(f"unknown input placeholders: {sorted(unknown)}")
         return self
 
     def validate_invocation(self, supplied: dict[str, Any]) -> dict[str, Any]:
@@ -409,7 +407,27 @@ class InterventionRequest(StrictModel):
     ownership: Ownership
     screenshot_path: str | None = None
     current_location: str
+    context: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+def _templatable_values(artifact: CapabilityArtifact) -> list[str]:
+    """Return only artifact fields that replay actually renders as templates."""
+    values: list[str] = []
+    for step in artifact.steps:
+        values.extend(value for value in (step.action.value, step.action.key) if value)
+        values.extend(condition.expected for condition in step.preconditions)
+        values.extend(condition.expected for condition in step.postconditions)
+    values.append(artifact.success_condition.expected)
+    for outcome in artifact.known_outcomes:
+        values.append(outcome.condition.expected)
+        if outcome.recovery_action:
+            values.extend(
+                value
+                for value in (outcome.recovery_action.value, outcome.recovery_action.key)
+                if value
+            )
+    return values
 
 
 RunResult.model_rebuild()

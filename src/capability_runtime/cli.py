@@ -69,6 +69,18 @@ def discover(
         Path,
         typer.Option(help="Screenshot captured at the verified discovery checkpoint."),
     ] = Path("evidence/discovery-checkpoint.png"),
+    evidence_dir: Annotated[
+        Path,
+        typer.Option(help="Directory for discovery intervention screenshots."),
+    ] = Path("evidence/runs"),
+    discovery_timeout_seconds: Annotated[
+        float,
+        typer.Option(min=0.1, help="Overall wall-clock bound for discovery."),
+    ] = 120.0,
+    operator: Annotated[
+        str,
+        typer.Option(help="Discovery handoff operator: none, scripted, or interactive."),
+    ] = "none",
     headless: Annotated[bool, typer.Option("--headless/--headed")] = True,
     start_demo: Annotated[
         bool,
@@ -91,24 +103,34 @@ def discover(
 
     inputs = {"member_id": member_id, "delivery_method": delivery_method}
     recorder = EvidenceRecorder(evidence_log)
+    human = _operator(operator)
+    if operator == "interactive" and headless:
+        raise typer.BadParameter("interactive handoff requires --headed")
     with (
         _maybe_demo_server(target, start=start_demo),
         BrowserSurface(headless=headless, session_id="discovery-live-session") as surface,
     ):
         surface.start(target)
+        coordinator = HandoffCoordinator(
+            recorder=recorder,
+            evidence_dir=evidence_dir,
+            operator=human,
+        )
         agent = DiscoveryAgent(
             model=model,
             surface=surface,
             policy=demo_discovery_policy(target),
             recorder=recorder,
             success_condition=demo_success_condition(),
+            discovery_timeout_seconds=discovery_timeout_seconds,
+            handoff=coordinator,
         )
         try:
             run = agent.run(goal=goal, inputs=inputs)
         except DiscoveryStopped as exc:
             recorder.record(
                 "discovery_stopped",
-                run_id="discovery_uncompiled",
+                run_id=agent.run_id or "discovery_uncompiled",
                 actor="automation",
                 details={"code": exc.code, "message": str(exc)},
             )

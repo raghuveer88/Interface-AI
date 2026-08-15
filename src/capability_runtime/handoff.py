@@ -3,7 +3,7 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import uuid4
 
 from capability_runtime.contracts import (
@@ -81,6 +81,7 @@ class HandoffCoordinator:
         reason_code: str,
         reason: str,
         surface: SurfaceAdapter,
+        context: dict[str, Any] | None = None,
     ) -> tuple[bool, InterventionRequest]:
         self.lease.assert_owner(Ownership.AUTOMATION)
         screenshot = surface.capture_screenshot(self.evidence_dir / f"{run_id}-intervention.png")
@@ -94,6 +95,7 @@ class HandoffCoordinator:
             ownership=Ownership.HUMAN,
             screenshot_path=str(screenshot),
             current_location=surface.location,
+            context=context or {},
         )
         generation = self.lease.transfer(expected=Ownership.AUTOMATION, new_owner=Ownership.HUMAN)
         self.recorder.record(
